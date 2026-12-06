@@ -11,11 +11,11 @@ module tb_async_fifo;
   logic [W-1:0] expected[$];
   int writes = 0, reads = 0, blocked_writes = 0, blocked_reads = 0, errors = 0;
 
-  // Different non-harmonic periods and phase offset avoid a shared sampling edge.
   always #5 wr_clk = ~wr_clk;
+  // 14 ns period with a phase offset; no coincident active edges with the 10 ns write clock.
   initial begin
     #1.5;
-    forever #6.5 rd_clk = ~rd_clk;
+    forever #7 rd_clk = ~rd_clk;
   end
 
   async_fifo #(.DATA_WIDTH(W), .ADDR_WIDTH(A)) dut (.*);
@@ -109,12 +109,10 @@ module tb_async_fifo;
     @(negedge wr_clk); wr_rst_n = 1; rd_rst_n = 1;
     repeat (5) @(posedge rd_clk);
 
-    // Fill to exact capacity and prove that the next write is rejected.
-    for (int i = 0; i < D; i++) write_one(8'(i*13+7));
+    for (int i = 0; i < D; i++) write_one(i*13+7);
     repeat (3) @(posedge wr_clk);
     if (!full || !almost_full || wr_level_est != D) begin
-      $error("full/level did not assert at capacity: full=%b level=%0d",
-             full, wr_level_est);
+      $error("full/level did not assert at capacity: full=%b level=%0d", full, wr_level_est);
       errors++;
     end
     write_one(8'hEE);
@@ -123,18 +121,15 @@ module tb_async_fifo;
       errors++;
     end
 
-    // Drain in order and prove that an empty read is not accepted.
     repeat (5) @(posedge rd_clk);
     for (int i = 0; i < D; i++) read_one();
     repeat (5) @(posedge rd_clk);
     if (!empty || !almost_empty || rd_level_est != 0) begin
-      $error("empty/level did not assert after drain: empty=%b level=%0d",
-             empty, rd_level_est);
+      $error("empty/level did not assert after drain: empty=%b level=%0d", empty, rd_level_est);
       errors++;
     end
     read_one();
 
-    // Independent-clock stress with deterministic pseudo-random enables and data.
     concurrent_stress();
     repeat (5) @(posedge rd_clk);
     while (expected.size() != 0) read_one();
@@ -144,7 +139,6 @@ module tb_async_fifo;
       errors++;
     end
 
-    // Contract test: asserting both resets flushes outstanding contents.
     for (int i = 0; i < 3; i++) write_one(8'hC0+i);
     repeat (4) @(posedge rd_clk);
     @(negedge wr_clk); wr_rst_n = 0; rd_rst_n = 0;

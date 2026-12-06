@@ -27,18 +27,13 @@ module async_fifo #(
 
   logic [DATA_WIDTH-1:0] mem [0:DEPTH-1];
   logic [PTR_WIDTH-1:0] wr_bin, wr_gray, rd_bin, rd_gray;
-  logic [PTR_WIDTH-1:0] wr_bin_next, wr_gray_next;
-  logic [PTR_WIDTH-1:0] rd_bin_next, rd_gray_next;
-  logic [PTR_WIDTH-1:0] rd_gray_wr_sync1, rd_gray_wr_sync2;
-  logic [PTR_WIDTH-1:0] wr_gray_rd_sync1, wr_gray_rd_sync2;
-  logic [PTR_WIDTH-1:0] full_compare;
-  logic full_next, empty_next;
-
-  // Tool-recognizable CDC synchronizer attributes. Keep each chain in its destination domain.
+  logic [PTR_WIDTH-1:0] wr_bin_next, wr_gray_next, rd_bin_next, rd_gray_next;
   (* ASYNC_REG = "TRUE" *) logic [PTR_WIDTH-1:0] rd_gray_wr_sync1;
   (* ASYNC_REG = "TRUE" *) logic [PTR_WIDTH-1:0] rd_gray_wr_sync2;
   (* ASYNC_REG = "TRUE" *) logic [PTR_WIDTH-1:0] wr_gray_rd_sync1;
   (* ASYNC_REG = "TRUE" *) logic [PTR_WIDTH-1:0] wr_gray_rd_sync2;
+  logic [PTR_WIDTH-1:0] full_compare;
+  logic full_next, empty_next;
 
   function automatic logic [PTR_WIDTH-1:0] bin_to_gray(
     input logic [PTR_WIDTH-1:0] value
@@ -58,13 +53,11 @@ module async_fifo #(
 
   assign wr_accept = wr_en && !full;
   assign rd_valid  = rd_en && !empty;
-
   assign wr_bin_next  = wr_bin + wr_accept;
   assign wr_gray_next = bin_to_gray(wr_bin_next);
   assign rd_bin_next  = rd_bin + rd_valid;
   assign rd_gray_next = bin_to_gray(rd_bin_next);
 
-  // Full is the write pointer one complete buffer-depth ahead of the synchronized read pointer.
   always_comb begin
     full_compare = rd_gray_wr_sync2;
     full_compare[PTR_WIDTH-1 -: 2] = ~rd_gray_wr_sync2[PTR_WIDTH-1 -: 2];
@@ -72,13 +65,13 @@ module async_fifo #(
     empty_next = (rd_gray_next == wr_gray_rd_sync2);
   end
 
-  // Occupancy outputs are local estimates. The remote pointer is synchronized and may lag.
+  // These are local occupancy estimates based on synchronized remote pointers.
   assign wr_level_est = wr_bin - gray_to_bin(rd_gray_wr_sync2);
   assign rd_level_est = gray_to_bin(wr_gray_rd_sync2) - rd_bin;
   assign almost_full = (wr_level_est >= ALMOST_FULL_LEVEL);
   assign almost_empty = (rd_level_est <= ALMOST_EMPTY_LEVEL);
 
-  // Read pointer crossing into the write clock domain: Gray code + two flops.
+  // Read pointer crossing into the write domain.
   always_ff @(posedge wr_clk or negedge wr_rst_n) begin
     if (!wr_rst_n) begin
       rd_gray_wr_sync1 <= '0;
@@ -89,7 +82,7 @@ module async_fifo #(
     end
   end
 
-  // Write pointer crossing into the read clock domain: Gray code + two flops.
+  // Write pointer crossing into the read domain.
   always_ff @(posedge rd_clk or negedge rd_rst_n) begin
     if (!rd_rst_n) begin
       wr_gray_rd_sync1 <= '0;
@@ -100,7 +93,6 @@ module async_fifo #(
     end
   end
 
-  // Write-domain storage and pointer state.
   always_ff @(posedge wr_clk or negedge wr_rst_n) begin
     if (!wr_rst_n) begin
       wr_bin <= '0;
@@ -115,8 +107,7 @@ module async_fifo #(
     end
   end
 
-  // Read data is registered on an accepted read and holds its value otherwise.
-  // This is a one-cycle registered-read interface, not first-word-fall-through.
+  // Registered read: rd_data changes only on an accepted read.
   always_ff @(posedge rd_clk or negedge rd_rst_n) begin
     if (!rd_rst_n) begin
       rd_bin <= '0;
