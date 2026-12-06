@@ -1,0 +1,12 @@
+*.vcd
+*.fst
+*.log
+*.jou
+*.wlf
+work/
+transcript
+obj_dir/
+coverage/
+results/
+__pycache__/
+*.pyc
