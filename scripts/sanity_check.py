@@ -16,7 +16,7 @@ checks = {
     "standard top-two-bit full compare": "full_compare[PTR_WIDTH-1 -: 2]" in rtl,
     "registered empty/full flags": "full <= full_next" in rtl and "empty <= empty_next" in rtl,
     "write/read acceptance gating": "wr_en && !full" in rtl and "rd_en && !empty" in rtl,
-    "independent clock periods": "always #5 wr_clk" in tb and "#6.5 rd_clk" in tb,
+    "independent clock periods": "always #5 wr_clk" in tb and "forever #7 rd_clk" in tb,
     "queue reference scoreboard": "expected.push_back" in tb and "expected.pop_front" in tb,
     "coordinated reset recovery test": "coordinated reset" in tb,
 }
